@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HealthCare Clinic - Doctor Appointment</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { font-family: Arial, sans-serif; background: #f4f9fb; color: #1f2d3d; line-height: 1.5; }
+  nav { background: #0b6e75; color: #fff; padding: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  nav a { color: #fff; text-decoration: none; margin-right: 14px; }
+  header { text-align: center; padding: 48px 16px; background: #dff1f2; }
+  .btn { display: inline-block; background: #0b6e75; color: #fff; border: 0; border-radius: 6px; padding: 11px 20px; font-size: 16px; cursor: pointer; text-decoration: none; margin-top: 14px; }
+  section { max-width: 900px; margin: 0 auto; padding: 32px 16px; }
+  h2 { margin-bottom: 16px; color: #0b6e75; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .card { background: #fff; border-radius: 8px; padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  form, #list li { background: #fff; border-radius: 8px; padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  label { display: block; margin-top: 12px; font-weight: bold; }
+  input, select { width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #bcd; border-radius: 6px; font-size: 16px; }
+  #message { margin-top: 12px; color: #17803d; font-weight: bold; }
+  #list { list-style: none; }
+  #list li { margin-bottom: 10px; }
+  .cancel { background: #b3261e; margin-top: 8px; padding: 6px 12px; font-size: 14px; }
+  footer { text-align: center; padding: 20px; background: #0b6e75; color: #fff; }
+</style>
+</head>
+<body>
+
+<nav>
+  <strong>HealthCare Clinic</strong>
+  <div><a href="#doctors">Doctors</a><a href="#book">Book</a><a href="#appointments">My Appointments</a></div>
+</nav>
+
+<header>
+  <h1>Book Your Doctor Appointment Online</h1>
+  <p>Choose a doctor, date and time.</p>
+  <a class="btn" href="#book">Book Appointment</a>
+</header>
+
+<section id="doctors">
+  <h2>Our Doctors (sample)</h2>
+  <div class="grid">
+    <div class="card"><h3>Doctor A</h3><p>General Physician</p></div>
+    <div class="card"><h3>Doctor B</h3><p>Cardiologist</p></div>
+    <div class="card"><h3>Doctor C</h3><p>Dermatologist</p></div>
+  </div>
+</section>
+
+<section id="book">
+  <h2>Book Appointment</h2>
+  <form id="form">
+    <label for="name">Patient Name</label>
+    <input id="name" required>
+
+    <label for="phone">Phone Number</label>
+    <input id="phone" type="tel" pattern="[0-9+\- ]{10,15}" placeholder="03XX-XXXXXXX" required>
+
+    <label for="doctor">Doctor</label>
+    <select id="doctor" required>
+      <option value="">Select doctor</option>
+      <option>Doctor A - General Physician</option>
+      <option>Doctor B - Cardiologist</option>
+      <option>Doctor C - Dermatologist</option>
+    </select>
+
+    <label for="date">Date</label>
+    <input id="date" type="date" required>
+
+    <label for="time">Time</label>
+    <select id="time" required>
+      <option value="">Select time</option>
+      <option>10:00 AM</option>
+      <option>11:00 AM</option>
+      <option>12:00 PM</option>
+      <option>05:00 PM</option>
+      <option>06:00 PM</option>
+    </select>
+
+    <button class="btn" type="submit">Confirm Appointment</button>
+    <p id="message" role="status"></p>
+  </form>
+</section>
+
+<section id="appointments">
+  <h2>My Appointments</h2>
+  <ul id="list"></ul>
+</section>
+
+<footer>Demo project - HealthCare Clinic</footer>
+
+<script>
+  const form = document.getElementById('form');
+  const list = document.getElementById('list');
+  const message = document.getElementById('message');
+  const field = id => document.getElementById(id);
+
+  // Local date (not UTC) so past days cannot be selected
+  const now = new Date();
+  field('date').min = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+  // Browser keeps only secret tokens; appointment data lives in the server database
+  let tokens = [];
+  try { tokens = JSON.parse(localStorage.getItem('tokens')) || []; } catch (e) {}
+
+  function save() {
+    try { localStorage.setItem('tokens', JSON.stringify(tokens)); } catch (e) {}
+  }
+
+  async function api(data) {
+    const res = await fetch('api.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error);
+    return out;
+  }
+
+  async function show() {
+    let items;
+    try {
+      items = (await api({ action: 'mine', tokens })).appointments;
+    } catch (e) {
+      list.textContent = 'Could not load appointments.';
+      return;
+    }
+    list.innerHTML = '';
+    if (!items.length) list.textContent = 'No appointments yet.';
+    items.forEach(a => {
+      const li = document.createElement('li');
+      li.textContent = `${a.name} | ${a.doctor} | ${a.date} at ${a.time} `;
+      const btn = document.createElement('button');
+      btn.className = 'btn cancel';
+      btn.textContent = 'Cancel';
+      btn.onclick = async () => {
+        try {
+          await api({ action: 'cancel', token: a.token });
+          tokens = tokens.filter(t => t !== a.token);
+          save();
+          message.textContent = '';
+          show();
+        } catch (e) { message.textContent = 'Could not cancel. Try again.'; }
+      };
+      li.appendChild(btn);
+      list.appendChild(li);
+    });
+  }
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const data = { action: 'book' };
+    ['name', 'phone', 'doctor', 'date', 'time'].forEach(k => data[k] = field(k).value.trim());
+    try {
+      tokens.push((await api(data)).token);
+      save();
+      form.reset();
+      message.textContent = 'Appointment booked!';
+      show();
+    } catch (err) {
+      message.textContent = err.message || 'Could not book. Try again.';
+    }
+  });
+
+  show();
+</script>
+</body>
+</html>
